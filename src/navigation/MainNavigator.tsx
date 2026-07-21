@@ -5,14 +5,18 @@ import DashboardScreen from '../screens/main/DashboardScreen';
 import EmptyDashboardScreen from '../screens/main/EmptyDashboardScreen';
 import ProfileScreen from '../screens/main/ProfileScreen';
 import StatisticsScreen from '../screens/main/StatisticsScreen';
+import TemplatesScreen from '../screens/main/TemplatesScreen';
 import CreateHabitFlow from '../screens/main/createHabit/CreateHabitFlow';
+import AdminUserManagementScreen from '../screens/admin/AdminUserManagementScreen';
 
 export type MainStackParamList = {
   Dashboard: undefined;
   EmptyDashboard: undefined;
   Profile: undefined;
   Statistics: undefined;
+  Templates: undefined;
   CreateHabit: undefined;
+  AdminUsers: undefined;
 };
 
 const Stack = createNativeStackNavigator<MainStackParamList>();
@@ -35,7 +39,9 @@ export default function MainNavigator() {
       <Stack.Screen name="Dashboard" component={DashboardScreen} />
       <Stack.Screen name="EmptyDashboard" component={EmptyDashboardScreen} />
       <Stack.Screen name="Statistics" component={StatisticsScreen} />
+      <Stack.Screen name="Templates" component={TemplatesScreen} />
       <Stack.Screen name="Profile" component={ProfileScreen} />
+      <Stack.Screen name="AdminUsers" component={AdminUserManagementScreen} />
       <Stack.Screen
         name="CreateHabit"
         options={{ animation: 'slide_from_bottom' }}

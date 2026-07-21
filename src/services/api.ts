@@ -28,6 +28,18 @@ export const API_ENDPOINTS = {
     period: '/statistics/period',
     habit: (habitId: string) => `/statistics/habits/${habitId}`,
   },
+  admin: {
+    users: '/admin/users',
+    userDetail: (userId: string) => `/admin/users/${userId}`,
+    userStatus: (userId: string) => `/admin/users/${userId}/status`,
+    statistics: '/admin/statistics',
+    logs: '/admin/logs',
+  },
+  templates: {
+    list: '/templates',
+    detail: (templateId: string) => `/templates/${templateId}`,
+    import: (templateId: string) => `/templates/${templateId}/import`,
+  },
 } as const;
 
 export interface ApiRequestOptions extends AxiosRequestConfig {
@@ -36,7 +48,11 @@ export interface ApiRequestOptions extends AxiosRequestConfig {
 
 interface ApiErrorResponse {
   message?: string | string[];
-  error?: string;
+  error?: string | {
+    code?: string;
+    message?: string | string[];
+  };
+  ruleCode?: string;
 }
 
 export const apiClient = axios.create({
@@ -131,8 +147,26 @@ function getErrorMessage(error: unknown): string {
       if (typeof data.message === 'string') return data.message;
     }
 
-    if (data?.error && typeof data.error === 'string') {
-      return data.error;
+    if (data?.error) {
+      if (typeof data.error === 'string') {
+        return data.error;
+      }
+
+      if (Array.isArray(data.error.message)) {
+        return data.error.message.join(', ');
+      }
+
+      if (typeof data.error.message === 'string') {
+        return data.error.message;
+      }
+
+      if (typeof data.error.code === 'string') {
+        return data.error.code;
+      }
+    }
+
+    if (data?.ruleCode && typeof data.ruleCode === 'string') {
+      return data.ruleCode;
     }
 
     if (axiosError.response?.status) {
