@@ -8,16 +8,17 @@ type NavItem = {
 };
 
 interface BottomNavBarProps {
-  activeTab?: 'Today' | 'Stats' | 'Social' | 'Profile';
+  activeTab?: 'Today' | 'Stats' | 'Explore' | 'Profile';
   onTodayPress?: () => void;
   onStatsPress?: () => void;
+  onExplorePress?: () => void;
   onProfilePress?: () => void;
 }
 
 const items: NavItem[] = [
   { label: 'Today', icon: 'event-available' },
   { label: 'Stats', icon: 'query-stats' },
-  { label: 'Social', icon: 'group' },
+  { label: 'Explore', icon: 'auto-awesome' },
   { label: 'Profile', icon: 'person' },
 ];
 
@@ -25,6 +26,7 @@ export default function BottomNavBar({
   activeTab = 'Today',
   onTodayPress,
   onStatsPress,
+  onExplorePress,
   onProfilePress,
 }: BottomNavBarProps) {
   return (
@@ -37,7 +39,7 @@ export default function BottomNavBar({
             activeOpacity={0.75}
             key={item.label}
             style={styles.navItem}
-            onPress={getNavPressHandler(item.label, onTodayPress, onStatsPress, onProfilePress)}
+            onPress={getNavPressHandler(item.label, onTodayPress, onStatsPress, onExplorePress, onProfilePress)}
           >
             <MaterialIcons
               name={item.icon}
@@ -56,6 +58,7 @@ function getNavPressHandler(
   label: string,
   onTodayPress?: () => void,
   onStatsPress?: () => void,
+  onExplorePress?: () => void,
   onProfilePress?: () => void,
 ) {
   if (label === 'Today') {
@@ -68,6 +71,10 @@ function getNavPressHandler(
 
   if (label === 'Stats') {
     return onStatsPress;
+  }
+
+  if (label === 'Explore') {
+    return onExplorePress;
   }
 
   return undefined;

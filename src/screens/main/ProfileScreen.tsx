@@ -17,6 +17,7 @@ import { resetHabitLogs } from '../../features/habitLogs/habitLogsSlice';
 import { resetReminders } from '../../features/reminders/remindersSlice';
 import { resetStatistics } from '../../features/statistics/statisticsSlice';
 import { resetAdmin } from '../../features/admin/adminSlice';
+import { resetTemplates } from '../../features/templates/templatesSlice';
 import { selectAccessToken, selectCurrentUser, selectProfileStatus } from '../../features/auth/authSelector';
 import type { MainStackParamList } from '../../navigation/MainNavigator';
 import { colors, fontSizes, fontWeights, gradients, radius, spacing } from '../../theme';
@@ -61,6 +62,7 @@ export default function ProfileScreen() {
     dispatch(resetReminders());
     dispatch(resetStatistics());
     dispatch(resetAdmin());
+    dispatch(resetTemplates());
   };
 
   const menuItems: ProfileMenuItem[] = [
@@ -71,6 +73,13 @@ export default function ProfileScreen() {
         onPress: () => navigation.navigate('AdminUsers'),
       }]
       : []),
+    ...(isAdmin
+      ? []
+      : [{
+        label: 'Habit Templates',
+        icon: 'auto-awesome' as keyof typeof MaterialIcons.glyphMap,
+        onPress: () => navigation.navigate('Templates'),
+      }]),
     { label: 'Edit Profile', icon: 'edit' },
     { label: 'App Settings', icon: 'tune' },
     { label: 'Privacy', icon: 'shield' },
@@ -84,6 +93,7 @@ export default function ProfileScreen() {
           activeTab="Profile"
           onTodayPress={() => navigation.navigate('Dashboard')}
           onStatsPress={() => navigation.navigate('Statistics')}
+          onExplorePress={() => navigation.navigate('Templates')}
           onProfilePress={() => dispatch(fetchProfile())}
         />
       )}

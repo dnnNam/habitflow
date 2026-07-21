@@ -17,7 +17,6 @@ import GlassCard from '../../components/GlassCard';
 import Screen from '../../components/Screen';
 import {
   clearSelectedAdminUser,
-  fetchAdminLogs,
   fetchAdminStatistics,
   fetchAdminUserDetail,
   fetchAdminUsers,
@@ -25,11 +24,6 @@ import {
 } from '../../features/admin/adminSlice';
 import {
   selectAdminError,
-  selectAdminLogs,
-  selectAdminLogsLimit,
-  selectAdminLogsPage,
-  selectAdminLogsStatus,
-  selectAdminLogsTotal,
   selectAdminStatistics,
   selectAdminStatisticsStatus,
   selectAdminStatusUpdateId,
@@ -50,24 +44,18 @@ import {
 } from '../../features/auth/authSelector';
 import type { MainStackParamList } from '../../navigation/MainNavigator';
 import { useAppDispatch, useAppSelector } from '../../state/hooks';
-import type { AdminLog, AdminStatistics, AdminUser } from '../../types/admin';
+import type { AdminStatistics, AdminUser } from '../../types/admin';
 import { colors, fontSizes, fontWeights, radius, spacing } from '../../theme';
 import { isAdminRole } from '../../utils/admin';
 
 type AdminNavigationProp = NativeStackNavigationProp<MainStackParamList, 'AdminUsers'>;
 type FilterKey = 'all' | 'active' | 'locked' | 'admin';
-type AdminTab = 'users' | 'logs';
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Active' },
   { key: 'locked', label: 'Locked' },
   { key: 'admin', label: 'Admins' },
-];
-
-const TABS: { key: AdminTab; label: string; icon: keyof typeof MaterialIcons.glyphMap }[] = [
-  { key: 'users', label: 'Users', icon: 'people' },
-  { key: 'logs', label: 'Logs', icon: 'receipt-long' },
 ];
 
 export default function AdminUserManagementScreen() {
@@ -82,28 +70,20 @@ export default function AdminUserManagementScreen() {
   const usersLimit = useAppSelector(selectAdminUsersLimit);
   const usersSearch = useAppSelector(selectAdminUsersSearch);
   const statistics = useAppSelector(selectAdminStatistics);
-  const logs = useAppSelector(selectAdminLogs);
-  const logsTotal = useAppSelector(selectAdminLogsTotal);
-  const logsPage = useAppSelector(selectAdminLogsPage);
-  const logsLimit = useAppSelector(selectAdminLogsLimit);
   const selectedUser = useAppSelector(selectSelectedAdminUser);
   const usersStatus = useAppSelector(selectAdminUsersStatus);
   const statisticsStatus = useAppSelector(selectAdminStatisticsStatus);
-  const logsStatus = useAppSelector(selectAdminLogsStatus);
   const selectedUserStatus = useAppSelector(selectSelectedAdminUserStatus);
   const statusUpdateId = useAppSelector(selectAdminStatusUpdateId);
   const error = useAppSelector(selectAdminError);
   const [query, setQuery] = useState(usersSearch);
   const [filter, setFilter] = useState<FilterKey>('all');
-  const [activeTab, setActiveTab] = useState<AdminTab>('users');
 
   const canAccessAdmin = isAdminRole(currentUser?.role);
   const isLoading =
     usersStatus === 'loading'
-    || statisticsStatus === 'loading'
-    || logsStatus === 'loading';
+    || statisticsStatus === 'loading';
   const usersTotalPages = Math.max(1, Math.ceil(usersTotal / usersLimit));
-  const logsTotalPages = Math.max(1, Math.ceil(logsTotal / logsLimit));
 
   useEffect(() => {
     if (accessToken && !currentUser && profileStatus === 'idle') {
@@ -115,8 +95,7 @@ export default function AdminUserManagementScreen() {
     if (!canAccessAdmin) return;
 
     dispatch(fetchAdminStatistics());
-    dispatch(fetchAdminLogs({ page: 1, limit: logsLimit }));
-  }, [canAccessAdmin, dispatch, logsLimit]);
+  }, [canAccessAdmin, dispatch]);
 
   useEffect(() => {
     if (!canAccessAdmin) return undefined;
@@ -145,15 +124,10 @@ export default function AdminUserManagementScreen() {
   const refreshAdminData = () => {
     dispatch(fetchAdminStatistics());
     dispatch(fetchAdminUsers({ page: usersPage, limit: usersLimit, search: query.trim() }));
-    dispatch(fetchAdminLogs({ page: logsPage, limit: logsLimit }));
   };
 
   const handleUsersPageChange = (page: number) => {
     dispatch(fetchAdminUsers({ page, limit: usersLimit, search: query.trim() }));
-  };
-
-  const handleLogsPageChange = (page: number) => {
-    dispatch(fetchAdminLogs({ page, limit: logsLimit }));
   };
 
   const handleDetailPress = (userId: string) => {
@@ -184,7 +158,6 @@ export default function AdminUserManagementScreen() {
               .then(() => {
                 dispatch(fetchAdminStatistics());
                 dispatch(fetchAdminUsers({ page: usersPage, limit: usersLimit, search: query.trim() }));
-                dispatch(fetchAdminLogs({ page: 1, limit: logsLimit }));
               })
               .catch(() => undefined);
           },
@@ -247,7 +220,7 @@ export default function AdminUserManagementScreen() {
             <Text style={styles.eyebrow}>Admin Console</Text>
             <Text style={styles.title}>User Control Center</Text>
             <Text style={styles.subtitle}>
-              Manage account access, inspect safe user metadata, and review admin activity.
+              Manage account access and inspect safe user metadata only.
             </Text>
           </View>
           <View style={styles.heroStatPill}>
@@ -259,7 +232,7 @@ export default function AdminUserManagementScreen() {
         <View style={styles.heroPillRow}>
           <HeroPill icon="verified-user" label="Role guarded" />
           <HeroPill icon="privacy-tip" label="Safe metadata" />
-          <HeroPill icon="receipt-long" label="Audit ready" />
+          <HeroPill icon="lock" label="Account status" />
         </View>
       </GlassCard>
 
@@ -280,28 +253,6 @@ export default function AdminUserManagementScreen() {
         </Text>
       </GlassCard>
 
-      <View style={styles.tabs}>
-        {TABS.map((tab) => {
-          const active = activeTab === tab.key;
-
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              activeOpacity={0.78}
-              style={[styles.tabButton, active && styles.tabButtonActive]}
-              onPress={() => setActiveTab(tab.key)}
-            >
-              <MaterialIcons
-                name={tab.icon}
-                size={18}
-                color={active ? colors.primary : colors.onSurfaceVariant}
-              />
-              <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
       {error ? (
         <GlassCard style={styles.errorCard}>
           <MaterialIcons name="error-outline" size={28} color={colors.error} />
@@ -312,139 +263,98 @@ export default function AdminUserManagementScreen() {
         </GlassCard>
       ) : null}
 
-      {activeTab === 'users' ? (
-        <>
-          <GlassCard style={styles.searchCard}>
-            <View style={styles.searchBox}>
-              <MaterialIcons name="search" size={20} color={colors.onSurfaceVariant} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search name, email, or role"
-                placeholderTextColor="rgba(203,195,215,0.55)"
-                style={styles.searchInput}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              {query ? (
-                <TouchableOpacity activeOpacity={0.75} onPress={() => setQuery('')}>
-                  <MaterialIcons name="close" size={18} color={colors.onSurfaceVariant} />
-                </TouchableOpacity>
-              ) : null}
-            </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filterRow}
-            >
-              {FILTERS.map((item) => {
-                const active = filter === item.key;
-
-                return (
-                  <TouchableOpacity
-                    key={item.key}
-                    activeOpacity={0.78}
-                    style={[styles.filterButton, active && styles.filterButtonActive]}
-                    onPress={() => setFilter(item.key)}
-                  >
-                    <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                      {item.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </GlassCard>
-
-          <SelectedUserPanel
-            user={selectedUser}
-            status={selectedUserStatus}
-            onClose={() => dispatch(clearSelectedAdminUser())}
+      <GlassCard style={styles.searchCard}>
+        <View style={styles.searchBox}>
+          <MaterialIcons name="search" size={20} color={colors.onSurfaceVariant} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search name, email, or role"
+            placeholderTextColor="rgba(203,195,215,0.55)"
+            style={styles.searchInput}
+            autoCapitalize="none"
+            autoCorrect={false}
           />
-
-          {usersStatus === 'loading' && users.length === 0 ? (
-            <View style={styles.loadingBox}>
-              <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.loadingText}>Loading users...</Text>
-            </View>
+          {query ? (
+            <TouchableOpacity activeOpacity={0.75} onPress={() => setQuery('')}>
+              <MaterialIcons name="close" size={18} color={colors.onSurfaceVariant} />
+            </TouchableOpacity>
           ) : null}
+        </View>
 
-          <View style={styles.listHeader}>
-            <Text style={styles.sectionLabel}>Users</Text>
-            <Text style={styles.sectionCount}>
-              {filteredUsers.length} of {usersTotal}
-            </Text>
-          </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterRow}
+        >
+          {FILTERS.map((item) => {
+            const active = filter === item.key;
 
-          <View style={styles.userList}>
-            {filteredUsers.map((user) => (
-              <AdminUserCard
-                key={user.id}
-                user={user}
-                isSelf={user.id === currentUser?.id}
-                isUpdating={statusUpdateId === user.id}
-                onDetailPress={() => handleDetailPress(user.id)}
-                onStatusToggle={() => handleStatusToggle(user)}
-              />
-            ))}
-          </View>
+            return (
+              <TouchableOpacity
+                key={item.key}
+                activeOpacity={0.78}
+                style={[styles.filterButton, active && styles.filterButtonActive]}
+                onPress={() => setFilter(item.key)}
+              >
+                <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </GlassCard>
 
-          {!isLoading && filteredUsers.length === 0 ? (
-            <GlassCard style={styles.emptyCard}>
-              <MaterialIcons name="person-search" size={34} color={colors.onSurfaceVariant} />
-              <Text style={styles.emptyTitle}>No users found</Text>
-              <Text style={styles.emptyMessage}>Try a different search or filter.</Text>
-            </GlassCard>
-          ) : null}
+      <SelectedUserPanel
+        user={selectedUser}
+        status={selectedUserStatus}
+        onClose={() => dispatch(clearSelectedAdminUser())}
+      />
 
-          <PaginationControls
-            page={usersPage}
-            totalPages={usersTotalPages}
-            total={usersTotal}
-            disabled={usersStatus === 'loading'}
-            onPrevious={() => handleUsersPageChange(Math.max(1, usersPage - 1))}
-            onNext={() => handleUsersPageChange(Math.min(usersTotalPages, usersPage + 1))}
+      {usersStatus === 'loading' && users.length === 0 ? (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.loadingText}>Loading users...</Text>
+        </View>
+      ) : null}
+
+      <View style={styles.listHeader}>
+        <Text style={styles.sectionLabel}>Users</Text>
+        <Text style={styles.sectionCount}>
+          {filteredUsers.length} of {usersTotal}
+        </Text>
+      </View>
+
+      <View style={styles.userList}>
+        {filteredUsers.map((user) => (
+          <AdminUserCard
+            key={user.id}
+            user={user}
+            isSelf={user.id === currentUser?.id}
+            isUpdating={statusUpdateId === user.id}
+            onDetailPress={() => handleDetailPress(user.id)}
+            onStatusToggle={() => handleStatusToggle(user)}
           />
-        </>
-      ) : (
-        <>
-          {logsStatus === 'loading' && logs.length === 0 ? (
-            <View style={styles.loadingBox}>
-              <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.loadingText}>Loading admin logs...</Text>
-            </View>
-          ) : null}
+        ))}
+      </View>
 
-          <View style={styles.listHeader}>
-            <Text style={styles.sectionLabel}>Admin Logs</Text>
-            <Text style={styles.sectionCount}>{logsTotal}</Text>
-          </View>
+      {!isLoading && filteredUsers.length === 0 ? (
+        <GlassCard style={styles.emptyCard}>
+          <MaterialIcons name="person-search" size={34} color={colors.onSurfaceVariant} />
+          <Text style={styles.emptyTitle}>No users found</Text>
+          <Text style={styles.emptyMessage}>Try a different search or filter.</Text>
+        </GlassCard>
+      ) : null}
 
-          <View style={styles.userList}>
-            {logs.map((log) => (
-              <AdminLogCard key={log.id} log={log} />
-            ))}
-          </View>
-
-          {!isLoading && logs.length === 0 ? (
-            <GlassCard style={styles.emptyCard}>
-              <MaterialIcons name="receipt-long" size={34} color={colors.onSurfaceVariant} />
-              <Text style={styles.emptyTitle}>No logs yet</Text>
-              <Text style={styles.emptyMessage}>Admin actions will appear here when the API returns them.</Text>
-            </GlassCard>
-          ) : null}
-
-          <PaginationControls
-            page={logsPage}
-            totalPages={logsTotalPages}
-            total={logsTotal}
-            disabled={logsStatus === 'loading'}
-            onPrevious={() => handleLogsPageChange(Math.max(1, logsPage - 1))}
-            onNext={() => handleLogsPageChange(Math.min(logsTotalPages, logsPage + 1))}
-          />
-        </>
-      )}
+      <PaginationControls
+        page={usersPage}
+        totalPages={usersTotalPages}
+        total={usersTotal}
+        disabled={usersStatus === 'loading'}
+        onPrevious={() => handleUsersPageChange(Math.max(1, usersPage - 1))}
+        onNext={() => handleUsersPageChange(Math.min(usersTotalPages, usersPage + 1))}
+      />
     </Screen>
   );
 }
@@ -615,30 +525,6 @@ function AdminUserCard({
   );
 }
 
-function AdminLogCard({ log }: { log: AdminLog }) {
-  return (
-    <GlassCard style={styles.logCard}>
-      <View style={styles.logTopRow}>
-        <View style={styles.logIcon}>
-          <MaterialIcons name="history" size={18} color={colors.secondary} />
-        </View>
-        <View style={styles.userTitleWrap}>
-          <Text selectable style={styles.userName} numberOfLines={1}>{formatAction(log.action)}</Text>
-          <Text selectable style={styles.userEmail} numberOfLines={1}>
-            {log.adminEmail ?? log.adminId ?? 'Unknown admin'}
-          </Text>
-        </View>
-        <Text style={styles.logDate}>{formatDate(log.createdAt)}</Text>
-      </View>
-
-      <View style={styles.infoGrid}>
-        <InfoItem icon="person-search" label="Target" value={log.targetEmail ?? log.targetUserId ?? '-'} />
-        <InfoItem icon="fingerprint" label="Log ID" value={log.id} />
-      </View>
-    </GlassCard>
-  );
-}
-
 function InfoItem({
   icon,
   label,
@@ -731,14 +617,6 @@ function formatDate(value?: string) {
     month: 'short',
     day: 'numeric',
   });
-}
-
-function formatAction(action: string) {
-  return action
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function formatCompactNumber(value: number) {
@@ -928,38 +806,6 @@ const styles = StyleSheet.create({
     color: colors.onSurfaceVariant,
     fontSize: fontSizes.label,
     lineHeight: 19,
-  },
-  tabs: {
-    minHeight: 46,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    flexDirection: 'row',
-    padding: 4,
-    gap: spacing.sm,
-    marginBottom: spacing.section,
-  },
-  tabButton: {
-    flex: 1,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  tabButtonActive: {
-    backgroundColor: 'rgba(208,188,255,0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(208,188,255,0.32)',
-  },
-  tabText: {
-    color: colors.onSurfaceVariant,
-    fontSize: fontSizes.label,
-    fontWeight: fontWeights.bold,
-  },
-  tabTextActive: {
-    color: colors.primary,
   },
   searchCard: {
     gap: spacing.md,
@@ -1225,29 +1071,6 @@ const styles = StyleSheet.create({
     color: colors.onSurface,
     fontSize: fontSizes.body,
     fontWeight: fontWeights.bold,
-  },
-  logCard: {
-    gap: spacing.md,
-    backgroundColor: 'rgba(45,52,73,0.72)',
-  },
-  logTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  logIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(173,198,255,0.12)',
-  },
-  logDate: {
-    color: colors.onSurfaceVariant,
-    fontSize: 10,
-    fontWeight: fontWeights.bold,
-    textTransform: 'uppercase',
   },
   emptyCard: {
     alignItems: 'center',

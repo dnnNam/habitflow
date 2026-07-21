@@ -23,6 +23,7 @@ export default function EmptyDashboardScreen() {
         <BottomNavBar
           activeTab="Today"
           onStatsPress={() => navigation.navigate('Statistics')}
+          onExplorePress={() => navigation.navigate('Templates')}
           onProfilePress={() => navigation.navigate('Profile')}
         />
       )}
@@ -60,6 +61,11 @@ export default function EmptyDashboardScreen() {
         onPress={() => navigation.navigate('CreateHabit')}
         style={styles.button}
       />
+
+      <TouchableOpacity activeOpacity={0.82} style={styles.templateLink} onPress={() => navigation.navigate('Templates')}>
+        <MaterialIcons name="auto-awesome" size={18} color={colors.primary} />
+        <Text style={styles.templateLinkText}>Explore habit templates instead</Text>
+      </TouchableOpacity>
     </Screen>
   );
 }
@@ -172,6 +178,19 @@ const styles = StyleSheet.create({
   },
   button: {
     width: '100%',
+    marginBottom: spacing.md,
+  },
+  templateLink: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
     marginBottom: 110,
+  },
+  templateLinkText: {
+    color: colors.primary,
+    fontSize: fontSizes.label,
+    fontWeight: fontWeights.bold,
   },
 });

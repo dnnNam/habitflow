@@ -35,6 +35,11 @@ export const API_ENDPOINTS = {
     statistics: '/admin/statistics',
     logs: '/admin/logs',
   },
+  templates: {
+    list: '/templates',
+    detail: (templateId: string) => `/templates/${templateId}`,
+    import: (templateId: string) => `/templates/${templateId}/import`,
+  },
 } as const;
 
 export interface ApiRequestOptions extends AxiosRequestConfig {

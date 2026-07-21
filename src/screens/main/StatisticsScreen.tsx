@@ -100,6 +100,7 @@ export default function StatisticsScreen() {
           activeTab="Stats"
           onTodayPress={() => navigation.navigate('Dashboard')}
           onStatsPress={handleRetry}
+          onExplorePress={() => navigation.navigate('Templates')}
           onProfilePress={() => navigation.navigate('Profile')}
         />
       )}
