@@ -4,10 +4,7 @@ import {
   getPeriodStatistics,
   getStatisticsOverview,
 } from '../../services/statisticsApi';
-import type {
-  StatisticsOverviewParams,
-  StatisticsPeriodParams,
-} from '../../services/statisticsApi';
+import type { StatisticsPeriodParams } from '../../services/statisticsApi';
 import type {
   HabitStatistics,
   PeriodStatistics,
@@ -51,14 +48,14 @@ function getMonthRange(date = new Date()): StatisticsPeriodParams {
 
 export const fetchStatisticsOverview = createAsyncThunk<
   StatisticsOverview,
-  StatisticsOverviewParams | undefined,
+  void,
   { state: RootState; rejectValue: string }
->('statistics/fetchOverview', async (params, { getState, rejectWithValue }) => {
+>('statistics/fetchOverview', async (_, { getState, rejectWithValue }) => {
   const { accessToken, tokenType } = getState().auth;
   if (!accessToken) return rejectWithValue('Not authenticated.');
 
   try {
-    const response = await getStatisticsOverview(accessToken, tokenType ?? 'Bearer', params);
+    const response = await getStatisticsOverview(accessToken, tokenType ?? 'Bearer');
     return response.data;
   } catch (error) {
     return rejectWithValue(getErrorMessage(error, 'Failed to load statistics overview.'));
@@ -142,7 +139,10 @@ const statisticsSlice = createSlice({
       })
       .addCase(fetchHabitStatistics.fulfilled, (state, action) => {
         state.habitStatus = 'succeeded';
-        state.habitDetails[action.payload.habitId] = action.payload;
+        const habitId = action.payload.habit?.id ?? action.payload.habitId;
+        if (habitId) {
+          state.habitDetails[habitId] = action.payload;
+        }
       })
       .addCase(fetchHabitStatistics.rejected, (state, action) => {
         state.habitStatus = 'failed';

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useMemo } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -21,7 +21,7 @@ import {
 } from '../../features/statistics/statisticsSelector';
 import { colors, fontSizes, fontWeights, radius, spacing } from '../../theme';
 import type { MainStackParamList } from '../../navigation/MainNavigator';
-import type { DailyStatistic } from '../../types/statistics';
+import type { DailyStatistic, StatisticsBucket, StatisticsStreakSummary } from '../../types/statistics';
 import { fetchStreaks } from '../../features/streaks/streaksSlice';
 import {
   selectStreaks,
@@ -30,10 +30,8 @@ import {
 import type { Streak } from '../../types/streak';
 
 type StatisticsNavigationProp = NativeStackNavigationProp<MainStackParamList, 'Statistics'>;
-type StatsTab = 'Overview' | 'Insights' | 'Heatmap' | 'Focus';
 
 const WEEK_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const TABS: StatsTab[] = ['Overview', 'Insights', 'Heatmap', 'Focus'];
 
 function getMonthRange(date = new Date()) {
   const first = new Date(date.getFullYear(), date.getMonth(), 1);
@@ -45,27 +43,109 @@ function getMonthRange(date = new Date()) {
   };
 }
 
-function normalizeRate(value?: number) {
+function normalizeRate(value?: unknown) {
   if (typeof value !== 'number') return 0;
   return Math.max(0, Math.min(value <= 1 ? value : value / 100, 1));
 }
 
-function formatPercent(value?: number) {
+function formatPercent(value?: unknown) {
   return `${Math.round(normalizeRate(value) * 100)}%`;
 }
 
-function formatNumber(value?: number) {
-  return String(value ?? 0);
+function formatNumber(value?: unknown) {
+  return String(toMetricNumber(value));
+}
+
+function toMetricNumber(value: unknown): number {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : 0;
+  }
+
+  if (typeof value === 'string') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  if (!value || typeof value !== 'object') return 0;
+
+  const metric = value as Record<string, unknown>;
+  const keys = [
+    'longestStreak',
+    'currentStreak',
+    'bestStreak',
+    'topStreak',
+    'value',
+    'count',
+    'days',
+    'total',
+  ];
+
+  for (const key of keys) {
+    const normalized = toMetricNumber(metric[key]);
+    if (normalized > 0) return normalized;
+  }
+
+  return 0;
 }
 
 function dailyValue(day?: DailyStatistic) {
   return normalizeRate(day?.completionRate ?? day?.efficiency);
 }
 
-function formatHours(hours: number) {
-  const whole = Math.floor(hours);
-  const minutes = Math.round((hours - whole) * 60);
-  return `${whole}h ${minutes}m`;
+function getCompletedCount(stats?: StatisticsBucket | null) {
+  return toMetricNumber(stats?.completed ?? stats?.completedCount);
+}
+
+function getMissedCount(stats?: StatisticsBucket | null) {
+  return toMetricNumber(stats?.missed ?? stats?.missedCount);
+}
+
+function getScheduledCount(stats?: StatisticsBucket | null) {
+  return toMetricNumber(stats?.scheduled ?? stats?.totalLogs);
+}
+
+function getPartialCount(stats?: StatisticsBucket | null) {
+  return toMetricNumber(stats?.partial ?? stats?.partialCount);
+}
+
+function getSkippedCount(stats?: StatisticsBucket | null) {
+  return toMetricNumber(stats?.skipped ?? stats?.skippedCount);
+}
+
+function getPendingCount(stats?: StatisticsBucket | null) {
+  return toMetricNumber(stats?.pending);
+}
+
+function getCompletionRate(stats?: StatisticsBucket | null) {
+  return stats?.completionRate;
+}
+
+function buildWeekData(week?: DailyStatistic[], thisWeek?: StatisticsBucket, today?: StatisticsBucket) {
+  if (week?.length) return week;
+
+  const aggregateRate = getCompletionRate(thisWeek) ?? getCompletionRate(today);
+  const todayIndex = new Date().getDay() === 0 ? 6 : new Date().getDay() - 1;
+
+  return WEEK_LABELS.map((_, index) => ({
+    date: '',
+    completionRate: index <= todayIndex ? aggregateRate : 0,
+  }));
+}
+
+function toStreak(summary: StatisticsStreakSummary): Streak {
+  return {
+    id: summary.habitId,
+    habitId: summary.habitId,
+    userId: '',
+    currentStreak: summary.currentStreak,
+    longestStreak: summary.longestStreak,
+    lastCompletedDate: summary.lastCompletedDate,
+    habit: {
+      id: summary.habitId,
+      name: summary.habitName,
+      status: 'active',
+    },
+  };
 }
 
 export default function StatisticsScreen() {
@@ -78,30 +158,38 @@ export default function StatisticsScreen() {
   const error = useAppSelector(selectStatisticsError);
   const streaks = useAppSelector(selectStreaks);
   const streaksStatus = useAppSelector(selectStreaksListStatus);
-  const [activeTab, setActiveTab] = useState<StatsTab>('Overview');
 
   const isLoading = overviewStatus === 'loading' || periodStatus === 'loading';
   const hasFailed = overviewStatus === 'failed' || periodStatus === 'failed';
   const range = useMemo(() => getMonthRange(), []);
 
   useEffect(() => {
-    dispatch(fetchStatisticsOverview({ period: 'month' }));
+    dispatch(fetchStatisticsOverview());
     dispatch(fetchPeriodStatistics(range));
     dispatch(fetchStreaks());
   }, [dispatch, range]);
 
-  const weekData = overview?.week ?? period?.days?.slice(-7) ?? [];
-  const completionRate = period?.completionRate ?? overview?.overallEfficiency;
-  const completed = overview?.totalCompletions ?? period?.completedCount ?? 0;
-  const topStreaks = streaks.slice(0, 3);
-  const bestStreakFromApi = streaks.reduce((max, streak) => Math.max(max, streak.longestStreak, streak.currentStreak), 0);
-  const bestStreak = bestStreakFromApi || overview?.bestStreak || overview?.topStreak || 0;
-  const currentStreak = overview?.currentStreak ?? 0;
-  const focusHours = Math.max(1.5, Math.round((completed / 3) * 10) / 10);
+  const weekData = buildWeekData(overview?.week, overview?.thisWeek, overview?.today);
+  const completionRate = getCompletionRate(period) ?? getCompletionRate(overview?.thisWeek) ?? getCompletionRate(overview?.today) ?? overview?.overallEfficiency;
+  const completed = getCompletedCount(period) || getCompletedCount(overview?.thisWeek) || getCompletedCount(overview?.today) || toMetricNumber(overview?.totalCompletions);
+  const missed = getMissedCount(period) || getMissedCount(overview?.thisWeek) || getMissedCount(overview?.today);
+  const scheduled = getScheduledCount(period) || getScheduledCount(overview?.thisWeek) || getScheduledCount(overview?.today);
+  const pending = getPendingCount(period) || getPendingCount(overview?.thisWeek) || getPendingCount(overview?.today);
+  const partial = getPartialCount(period) || getPartialCount(overview?.thisWeek) || getPartialCount(overview?.today);
+  const skipped = getSkippedCount(period) || getSkippedCount(overview?.thisWeek) || getSkippedCount(overview?.today);
+  const topStreaks = (streaks.length ? streaks : (overview?.streaks ?? []).map(toStreak)).slice(0, 3);
+  const bestStreakFromApi = streaks.reduce(
+    (max, streak) => Math.max(max, toMetricNumber(streak.longestStreak), toMetricNumber(streak.currentStreak)),
+    0,
+  );
+  const bestStreak = bestStreakFromApi || toMetricNumber(overview?.bestStreak) || toMetricNumber(overview?.topStreak);
+  const currentStreak = toMetricNumber(overview?.currentStreak);
+  const activeHabits = toMetricNumber(overview?.activeHabits);
 
   const handleRetry = () => {
-    dispatch(fetchStatisticsOverview({ period: 'month' }));
+    dispatch(fetchStatisticsOverview());
     dispatch(fetchPeriodStatistics(range));
+    dispatch(fetchStreaks());
   };
 
   return (
@@ -130,23 +218,6 @@ export default function StatisticsScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.tabScroller}
-      >
-        {TABS.map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            activeOpacity={0.78}
-            style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
-            onPress={() => setActiveTab(tab)}
-          >
-            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>{tab}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
       {isLoading && !overview && !period ? (
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -167,34 +238,24 @@ export default function StatisticsScreen() {
       ) : null}
 
       {!isLoading || overview || period ? (
-        <>
-          {activeTab === 'Overview' ? (
-            <OverviewTab
-              completionRate={completionRate}
-              weekData={weekData}
-              bestStreak={bestStreak}
-              currentStreak={currentStreak}
-              completed={completed}
-              focusHours={focusHours}
-              streaks={topStreaks}
-              streaksLoading={streaksStatus === 'loading'}
-            />
-          ) : null}
-          {activeTab === 'Insights' ? (
-            <InsightsTab
-              completionRate={completionRate}
-              bestStreak={bestStreak}
-              completed={completed}
-              missed={period?.missedCount}
-            />
-          ) : null}
-          {activeTab === 'Heatmap' ? (
-            <HeatmapTab periodDays={period?.days ?? []} completed={completed} completionRate={completionRate} />
-          ) : null}
-          {activeTab === 'Focus' ? (
-            <FocusTab focusHours={focusHours} completionRate={completionRate} />
-          ) : null}
-        </>
+        <StatsOverview
+          activeHabits={activeHabits}
+          bestStreak={bestStreak}
+          completed={completed}
+          completionRate={completionRate}
+          currentStreak={currentStreak}
+          missed={missed}
+          partial={partial}
+          pending={pending}
+          period={period}
+          scheduled={scheduled}
+          skipped={skipped}
+          streaks={topStreaks}
+          streaksLoading={streaksStatus === 'loading'}
+          today={overview?.today}
+          thisWeek={overview?.thisWeek}
+          weekData={weekData}
+        />
       ) : null}
 
       <View style={styles.bottomSpace} />
@@ -202,35 +263,68 @@ export default function StatisticsScreen() {
   );
 }
 
-function OverviewTab({
+function StatsOverview({
+  activeHabits,
   completionRate,
   weekData,
   bestStreak,
   currentStreak,
   completed,
-  focusHours,
+  missed,
+  partial,
+  pending,
+  period,
+  scheduled,
+  skipped,
   streaks,
   streaksLoading,
+  today,
+  thisWeek,
 }: {
+  activeHabits: number;
   completionRate?: number;
   weekData: DailyStatistic[];
   bestStreak: number;
   currentStreak: number;
   completed: number;
-  focusHours: number;
+  missed: number;
+  partial: number;
+  pending: number;
+  period: StatisticsBucket | null;
+  scheduled: number;
+  skipped: number;
   streaks: Streak[];
   streaksLoading: boolean;
+  today?: StatisticsBucket;
+  thisWeek?: StatisticsBucket;
 }) {
   return (
     <>
-      <GlassCard style={styles.efficiencyCard}>
-        <Text style={styles.sectionLabel}>Overall Efficiency</Text>
-        <ProgressRing progress={normalizeRate(completionRate)} size={190} strokeWidth={10} />
+      <GlassCard style={styles.summaryCard}>
+        <View style={styles.summaryHeader}>
+          <View>
+            <Text style={styles.sectionLabel}>Monthly Stats</Text>
+            <Text style={styles.rangeText}>{period?.from ?? rangeLabelFallback()} - {period?.to ?? rangeLabelFallback()}</Text>
+          </View>
+          <View style={styles.statusBadge}>
+            <MaterialIcons name="verified" size={15} color={colors.tertiary} />
+            <Text style={styles.statusBadgeText}>Live API</Text>
+          </View>
+        </View>
+
+        <View style={styles.heroRow}>
+          <ProgressRing progress={normalizeRate(completionRate)} size={138} strokeWidth={9} />
+          <View style={styles.heroStats}>
+            <InfoLine label="Scheduled" value={formatNumber(scheduled)} />
+            <InfoLine label="Completed" value={formatNumber(completed)} color={colors.tertiary} />
+            <InfoLine label="Active habits" value={formatNumber(activeHabits)} />
+          </View>
+        </View>
       </GlassCard>
 
       <GlassCard style={styles.consistencyCard}>
         <View style={styles.cardHeader}>
-          <Text style={styles.sectionLabel}>Consistency</Text>
+          <Text style={styles.sectionLabel}>Week Consistency</Text>
           <MaterialIcons name="show-chart" size={20} color={colors.primary} />
         </View>
         <View style={styles.chart}>
@@ -264,11 +358,24 @@ function OverviewTab({
           color={colors.tertiary}
         />
         <MetricTile
-          icon="timer"
-          label="Focus Hours"
-          value={focusHours.toFixed(1)}
+          icon="radio-button-checked"
+          label="Pending"
+          value={formatNumber(pending)}
           color={colors.secondary}
         />
+      </View>
+
+      <GlassCard style={styles.breakdownCard}>
+        <Text style={styles.sectionLabel}>Status Breakdown</Text>
+        <StatusBar label="Completed" value={completed} total={scheduled} color={colors.tertiary} />
+        <StatusBar label="Partial" value={partial} total={scheduled} color={colors.primary} />
+        <StatusBar label="Missed" value={missed} total={scheduled} color={colors.error} />
+        <StatusBar label="Skipped" value={skipped} total={scheduled} color={colors.outline} />
+      </GlassCard>
+
+      <View style={styles.periodGrid}>
+        <PeriodMiniCard title="Today" stats={today} icon="today" />
+        <PeriodMiniCard title="This Week" stats={thisWeek} icon="date-range" />
       </View>
 
       <GlassCard style={styles.streakCard}>
@@ -285,9 +392,9 @@ function OverviewTab({
                 </View>
                 <View style={styles.streakBody}>
                   <Text style={styles.streakName} numberOfLines={1}>{streak.habit?.name ?? 'Habit'}</Text>
-                  <Text style={styles.streakMeta}>Best {streak.longestStreak}d</Text>
+                  <Text style={styles.streakMeta}>Best {formatNumber(streak.longestStreak)}d</Text>
                 </View>
-                <Text style={styles.streakValue}>{streak.currentStreak}d</Text>
+                <Text style={styles.streakValue}>{formatNumber(streak.currentStreak)}d</Text>
               </View>
             ))}
           </View>
@@ -295,170 +402,59 @@ function OverviewTab({
           <Text style={styles.streakEmpty}>Complete habits to build streaks.</Text>
         )}
       </GlassCard>
-
-      <GlassCard style={styles.totalCard}>
-        <View>
-          <Text style={styles.metricLabel}>Total Completions</Text>
-          <View style={styles.totalValueRow}>
-            <Text style={styles.totalValue}>{formatNumber(completed)}</Text>
-            <Text style={styles.totalCaption}>All Time</Text>
-          </View>
-        </View>
-        <View style={styles.totalIcon}>
-          <MaterialIcons name="task-alt" size={24} color={colors.primary} />
-        </View>
-      </GlassCard>
     </>
   );
 }
 
-function InsightsTab({
-  completionRate,
-  bestStreak,
-  completed,
-  missed,
+function rangeLabelFallback() {
+  return '--';
+}
+
+function InfoLine({ label, value, color = colors.onSurface }: { label: string; value: string; color?: string }) {
+  return (
+    <View style={styles.infoLine}>
+      <Text style={styles.infoLabel}>{label}</Text>
+      <Text style={[styles.infoValue, { color }]}>{value}</Text>
+    </View>
+  );
+}
+
+function StatusBar({ label, value, total, color }: { label: string; value: number; total: number; color: string }) {
+  const progress = total > 0 ? Math.min(value / total, 1) : 0;
+
+  return (
+    <View style={styles.statusRow}>
+      <View style={styles.statusTopLine}>
+        <Text style={styles.statusLabel}>{label}</Text>
+        <Text style={styles.statusValue}>{formatNumber(value)}</Text>
+      </View>
+      <View style={styles.statusTrack}>
+        <View style={[styles.statusFill, { width: `${Math.max(progress * 100, value > 0 ? 5 : 0)}%`, backgroundColor: color }]} />
+      </View>
+    </View>
+  );
+}
+
+function PeriodMiniCard({
+  title,
+  stats,
+  icon,
 }: {
-  completionRate?: number;
-  bestStreak: number;
-  completed: number;
-  missed?: number;
+  title: string;
+  stats?: StatisticsBucket;
+  icon: keyof typeof MaterialIcons.glyphMap;
 }) {
-  const rate = normalizeRate(completionRate);
-  const trendCopy = rate >= 0.75 ? 'Your month is running hot. Keep the same schedule.' : 'Your rhythm needs a lighter recovery block.';
-
   return (
-    <>
-      <View style={styles.insightHero}>
-        <View style={styles.aiBadge}>
-          <MaterialIcons name="auto-awesome" size={22} color={colors.primary} />
-        </View>
-        <Text style={styles.insightTitle}>AI Productivity Insights</Text>
-        <Text style={styles.insightSubtitle}>{trendCopy}</Text>
+    <GlassCard style={styles.periodMiniCard}>
+      <View style={styles.periodIcon}>
+        <MaterialIcons name={icon} size={18} color={colors.primary} />
       </View>
-
-      <InsightCard
-        icon="bolt"
-        title="Deep Work Window"
-        body="Schedule your most important habit before noon. This is where your consistency looks strongest."
-        stat={formatPercent(completionRate)}
-        color={colors.primary}
-      />
-      <InsightCard
-        icon="warning-amber"
-        title="Consistency Alert"
-        body={`${missed ?? 0} missed logs this period. Add a smaller backup version for busy days.`}
-        stat={`${missed ?? 0}`}
-        color={colors.error}
-      />
-      <InsightCard
-        icon="hub"
-        title="Correlation"
-        body="Completion volume and streak length are moving together. Protect the streak with quick wins."
-        stat={`${bestStreak || completed}`}
-        color={colors.tertiary}
-      />
-    </>
-  );
-}
-
-function HeatmapTab({
-  periodDays,
-  completed,
-  completionRate,
-}: {
-  periodDays: DailyStatistic[];
-  completed: number;
-  completionRate?: number;
-}) {
-  const heatmapDays = useMemo(() => {
-    const source = periodDays.length ? periodDays : Array.from({ length: 35 });
-    return source.slice(-35).map((day, index) => dailyValue(day as DailyStatistic) || ((index % 5) + 1) / 8);
-  }, [periodDays]);
-
-  return (
-    <>
-      <View style={styles.pageIntro}>
-        <Text style={styles.pageTitle}>Monthly Activity</Text>
-        <Text style={styles.pageSubtitle}>A compact view of your habit density.</Text>
-      </View>
-
-      <GlassCard style={styles.heatmapCard}>
-        <View style={styles.heatmapGrid}>
-          {heatmapDays.map((value, index) => (
-            <View
-              key={`${index}-${value}`}
-              style={[
-                styles.heatmapCell,
-                {
-                  backgroundColor: value > 0.75
-                    ? colors.primary
-                    : value > 0.5
-                      ? colors.tertiary
-                      : value > 0.25
-                        ? colors.surfaceBright
-                        : colors.surfaceContainerHigh,
-                },
-              ]}
-            />
-          ))}
-        </View>
-        <View style={styles.heatmapLegend}>
-          <Text style={styles.legendText}>Less</Text>
-          <View style={[styles.legendDot, { backgroundColor: colors.surfaceContainerHigh }]} />
-          <View style={[styles.legendDot, { backgroundColor: colors.surfaceBright }]} />
-          <View style={[styles.legendDot, { backgroundColor: colors.tertiary }]} />
-          <View style={[styles.legendDot, { backgroundColor: colors.primary }]} />
-          <Text style={styles.legendText}>More</Text>
-        </View>
-      </GlassCard>
-
-      <View style={styles.metricGrid}>
-        <MetricTile icon="check-circle" label="Completed" value={formatNumber(completed)} color={colors.tertiary} />
-        <MetricTile icon="query-stats" label="Efficiency" value={formatPercent(completionRate)} color={colors.primary} />
-      </View>
-
-      <TopHabitRow title="Morning Meditation" subtitle="Mindfulness" progress={0.9} color={colors.primary} />
-      <TopHabitRow title="Deep Work Block" subtitle="Focus" progress={0.8} color={colors.tertiary} />
-      <TopHabitRow title="Read 20 Pages" subtitle="Learning" progress={0.65} color={colors.secondary} />
-    </>
-  );
-}
-
-function FocusTab({ focusHours, completionRate }: { focusHours: number; completionRate?: number }) {
-  return (
-    <>
-      <View style={styles.pageIntro}>
-        <Text style={styles.pageTitle}>Focus Analytics</Text>
-        <Text style={styles.pageSubtitle}>Your deep work distribution today.</Text>
-      </View>
-
-      <GlassCard style={styles.focusCard}>
-        <View style={styles.ringBackdropOuter} />
-        <View style={styles.ringBackdropMiddle} />
-        <RadialFocusRing progress={normalizeRate(completionRate) || 0.64} />
-        <Text style={styles.focusValue}>{formatHours(focusHours)}</Text>
-        <Text style={styles.focusLabel}>Total Focus</Text>
-        <View style={styles.legendRow}>
-          <LegendItem color={colors.primary} label="Deep Work" />
-          <LegendItem color={colors.secondary} label="Shallow" />
-        </View>
-      </GlassCard>
-
-      <Text style={styles.sectionLabel}>Peak Performance</Text>
-      <GlassCard style={styles.peakCard}>
-        <View style={styles.peakIcon}>
-          <MaterialIcons name="bolt" size={24} color={colors.primary} />
-        </View>
-        <View style={styles.peakBody}>
-          <Text style={styles.peakTitle}>Morning Sprint</Text>
-          <Text style={styles.peakTime}>09:00 - 11:30</Text>
-        </View>
-        <View style={styles.peakScore}>
-          <Text style={styles.metricLabel}>Efficiency</Text>
-          <Text style={styles.peakPercent}>{formatPercent(completionRate)}</Text>
-        </View>
-      </GlassCard>
-    </>
+      <Text style={styles.periodTitle}>{title}</Text>
+      <Text style={styles.periodPercent}>{formatPercent(stats?.completionRate)}</Text>
+      <Text style={styles.periodMeta}>
+        {formatNumber(getCompletedCount(stats))}/{formatNumber(getScheduledCount(stats))} done
+      </Text>
+    </GlassCard>
   );
 }
 
@@ -480,56 +476,6 @@ function MetricTile({
         <Text style={styles.metricValue}>{value}</Text>
         <Text style={styles.metricLabel}>{label}</Text>
       </View>
-    </GlassCard>
-  );
-}
-
-function InsightCard({
-  icon,
-  title,
-  body,
-  stat,
-  color,
-}: {
-  icon: keyof typeof MaterialIcons.glyphMap;
-  title: string;
-  body: string;
-  stat: string;
-  color: string;
-}) {
-  return (
-    <GlassCard style={styles.insightCard}>
-      <View style={[styles.insightIcon, { backgroundColor: `${color}22` }]}>
-        <MaterialIcons name={icon} size={22} color={color} />
-      </View>
-      <View style={styles.insightBody}>
-        <Text style={styles.insightCardTitle}>{title}</Text>
-        <Text style={styles.insightCardBody}>{body}</Text>
-      </View>
-      <Text style={[styles.insightStat, { color }]}>{stat}</Text>
-    </GlassCard>
-  );
-}
-
-function TopHabitRow({
-  title,
-  subtitle,
-  progress,
-  color,
-}: {
-  title: string;
-  subtitle: string;
-  progress: number;
-  color: string;
-}) {
-  return (
-    <GlassCard style={styles.habitRow}>
-      <MiniRing progress={progress} color={color} />
-      <View style={styles.habitBody}>
-        <Text style={styles.habitTitle}>{title}</Text>
-        <Text style={styles.habitSubtitle}>{subtitle}</Text>
-      </View>
-      <MaterialIcons name="chevron-right" size={22} color={colors.outline} />
     </GlassCard>
   );
 }
@@ -572,108 +518,8 @@ function ProgressRing({ progress, size, strokeWidth }: { progress: number; size:
       </Svg>
       <View style={styles.progressCenter}>
         <Text style={styles.progressValue}>{formatPercent(progress)}</Text>
-        <Text style={styles.progressTrend}>
-          <MaterialIcons name="trending-up" size={13} color={colors.tertiary} /> +5%
-        </Text>
+        <Text style={styles.progressTrend}>Completion</Text>
       </View>
-    </View>
-  );
-}
-
-function MiniRing({ progress, color }: { progress: number; color: string }) {
-  const size = 48;
-  const strokeWidth = 4;
-  const radiusValue = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radiusValue;
-
-  return (
-    <View style={styles.miniRing}>
-      <Svg width={size} height={size}>
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radiusValue}
-          fill="transparent"
-          stroke={colors.surfaceContainerHighest}
-          strokeWidth={strokeWidth}
-        />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radiusValue}
-          fill="transparent"
-          stroke={color}
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - progress)}
-          strokeLinecap="round"
-          rotation="-90"
-          origin={`${size / 2}, ${size / 2}`}
-        />
-      </Svg>
-      <Text style={[styles.miniRingText, { color }]}>{Math.round(progress * 100)}%</Text>
-    </View>
-  );
-}
-
-function RadialFocusRing({ progress }: { progress: number }) {
-  const size = 216;
-  const radiusValue = 82;
-  const circumference = 2 * Math.PI * radiusValue;
-
-  return (
-    <View style={styles.focusRingWrap}>
-      <Svg width={size} height={size}>
-        <Defs>
-          <SvgGradient id="focusPrimary" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={colors.primary} />
-            <Stop offset="1" stopColor={colors.secondary} />
-          </SvgGradient>
-        </Defs>
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radiusValue}
-          fill="transparent"
-          stroke="rgba(255,255,255,0.06)"
-          strokeWidth={16}
-        />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radiusValue}
-          fill="transparent"
-          stroke="url(#focusPrimary)"
-          strokeWidth={16}
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - progress)}
-          strokeLinecap="round"
-          rotation="-90"
-          origin={`${size / 2}, ${size / 2}`}
-        />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={60}
-          fill="transparent"
-          stroke={colors.secondaryContainer}
-          strokeWidth={10}
-          strokeDasharray={377}
-          strokeDashoffset={220}
-          strokeLinecap="round"
-          rotation="60"
-          origin={`${size / 2}, ${size / 2}`}
-        />
-      </Svg>
-    </View>
-  );
-}
-
-function LegendItem({ color, label }: { color: string; label: string }) {
-  return (
-    <View style={styles.legendItem}>
-      <View style={[styles.legendDotLarge, { backgroundColor: color }]} />
-      <Text style={styles.legendLabel}>{label}</Text>
     </View>
   );
 }
@@ -698,36 +544,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: fontSizes.title,
     fontWeight: fontWeights.extrabold,
-  },
-  tabScroller: {
-    gap: spacing.sm,
-    padding: 4,
-    marginBottom: spacing.section,
-    backgroundColor: 'rgba(11,19,38,0.7)',
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  tabButton: {
-    minWidth: 92,
-    minHeight: 36,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  tabButtonActive: {
-    backgroundColor: 'rgba(208,188,255,0.16)',
-    borderWidth: 1,
-    borderColor: 'rgba(208,188,255,0.32)',
-  },
-  tabText: {
-    color: colors.onSurfaceVariant,
-    fontSize: fontSizes.label,
-    fontWeight: fontWeights.bold,
-  },
-  tabTextActive: {
-    color: colors.primary,
   },
   loadingBox: {
     alignItems: 'center',
@@ -776,10 +592,67 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
-  efficiencyCard: {
+  summaryCard: {
+    gap: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  summaryHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xl,
-    marginBottom: spacing.section,
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  rangeText: {
+    color: colors.onSurface,
+    fontSize: fontSizes.label,
+    fontWeight: fontWeights.semibold,
+    marginTop: spacing.xs,
+    fontVariant: ['tabular-nums'],
+  },
+  statusBadge: {
+    minHeight: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: 'rgba(78,222,163,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(78,222,163,0.18)',
+  },
+  statusBadgeText: {
+    color: colors.tertiary,
+    fontSize: 10,
+    fontWeight: fontWeights.bold,
+    textTransform: 'uppercase',
+  },
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  heroStats: {
+    flex: 1,
+    gap: spacing.sm,
+  },
+  infoLine: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.06)',
+  },
+  infoLabel: {
+    color: colors.onSurfaceVariant,
+    fontSize: fontSizes.label,
+    fontWeight: fontWeights.semibold,
+  },
+  infoValue: {
+    fontSize: fontSizes.body,
+    fontWeight: fontWeights.extrabold,
+    fontVariant: ['tabular-nums'],
   },
   progressWrap: {
     alignItems: 'center',
@@ -803,8 +676,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   consistencyCard: {
-    gap: spacing.lg,
-    marginBottom: spacing.section,
+    gap: spacing.md,
+    marginBottom: spacing.md,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -812,7 +685,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   chart: {
-    height: 128,
+    height: 104,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
@@ -822,8 +695,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   barShell: {
-    width: 28,
-    height: 92,
+    width: 26,
+    height: 74,
     borderRadius: radius.sm,
     backgroundColor: colors.surfaceContainerHigh,
     overflow: 'hidden',
@@ -847,11 +720,11 @@ const styles = StyleSheet.create({
   metricGrid: {
     flexDirection: 'row',
     gap: spacing.md,
-    marginBottom: spacing.section,
+    marginBottom: spacing.md,
   },
   metricTile: {
     flex: 1,
-    minHeight: 132,
+    minHeight: 108,
     justifyContent: 'space-between',
   },
   metricBottom: {
@@ -868,9 +741,78 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.label,
     fontWeight: fontWeights.semibold,
   },
+  breakdownCard: {
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  statusRow: {
+    gap: spacing.xs,
+  },
+  statusTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  statusLabel: {
+    color: colors.onSurface,
+    fontSize: fontSizes.label,
+    fontWeight: fontWeights.semibold,
+  },
+  statusValue: {
+    color: colors.onSurfaceVariant,
+    fontSize: fontSizes.label,
+    fontWeight: fontWeights.bold,
+    fontVariant: ['tabular-nums'],
+  },
+  statusTrack: {
+    height: 7,
+    borderRadius: 4,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceContainerHigh,
+  },
+  statusFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  periodGrid: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  periodMiniCard: {
+    flex: 1,
+    minHeight: 118,
+    gap: spacing.xs,
+  },
+  periodIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(208,188,255,0.12)',
+  },
+  periodTitle: {
+    color: colors.onSurfaceVariant,
+    fontSize: fontSizes.label,
+    fontWeight: fontWeights.bold,
+    marginTop: spacing.xs,
+  },
+  periodPercent: {
+    color: colors.onSurface,
+    fontSize: 22,
+    fontWeight: fontWeights.extrabold,
+    fontVariant: ['tabular-nums'],
+  },
+  periodMeta: {
+    color: colors.outline,
+    fontSize: 11,
+    fontWeight: fontWeights.semibold,
+    fontVariant: ['tabular-nums'],
+  },
   streakCard: {
     gap: spacing.md,
-    marginBottom: spacing.section,
+    marginBottom: spacing.md,
   },
   streakList: {
     gap: spacing.md,
@@ -913,287 +855,6 @@ const styles = StyleSheet.create({
     color: colors.onSurfaceVariant,
     fontSize: fontSizes.label,
     lineHeight: 19,
-  },
-  totalCard: {
-    minHeight: 86,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.section,
-  },
-  totalValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  totalValue: {
-    color: colors.onSurface,
-    fontSize: 24,
-    fontWeight: fontWeights.extrabold,
-    fontVariant: ['tabular-nums'],
-  },
-  totalCaption: {
-    color: colors.tertiary,
-    fontSize: 10,
-    fontWeight: fontWeights.bold,
-    textTransform: 'uppercase',
-  },
-  totalIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(208,188,255,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(208,188,255,0.22)',
-  },
-  insightHero: {
-    alignItems: 'center',
-    gap: spacing.md,
-    marginBottom: spacing.section,
-  },
-  aiBadge: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceContainerHigh,
-    borderWidth: 1,
-    borderColor: 'rgba(208,188,255,0.28)',
-  },
-  insightTitle: {
-    color: colors.onSurface,
-    fontSize: fontSizes.headline,
-    fontWeight: fontWeights.extrabold,
-    textAlign: 'center',
-  },
-  insightSubtitle: {
-    color: colors.onSurfaceVariant,
-    fontSize: fontSizes.body,
-    lineHeight: 23,
-    textAlign: 'center',
-  },
-  insightCard: {
-    minHeight: 118,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-  },
-  insightIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  insightBody: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  insightCardTitle: {
-    color: colors.onSurface,
-    fontSize: fontSizes.body,
-    fontWeight: fontWeights.bold,
-  },
-  insightCardBody: {
-    color: colors.onSurfaceVariant,
-    fontSize: fontSizes.label,
-    lineHeight: 18,
-  },
-  insightStat: {
-    fontSize: 18,
-    fontWeight: fontWeights.extrabold,
-    fontVariant: ['tabular-nums'],
-  },
-  pageIntro: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.section,
-  },
-  pageTitle: {
-    color: colors.onSurface,
-    fontSize: fontSizes.headline,
-    fontWeight: fontWeights.extrabold,
-    textAlign: 'center',
-  },
-  pageSubtitle: {
-    color: colors.onSurfaceVariant,
-    fontSize: fontSizes.body,
-    textAlign: 'center',
-  },
-  heatmapCard: {
-    gap: spacing.lg,
-    marginBottom: spacing.section,
-  },
-  heatmapGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 5,
-  },
-  heatmapCell: {
-    width: 18,
-    height: 18,
-    borderRadius: 5,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-  },
-  heatmapLegend: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: spacing.xs,
-  },
-  legendText: {
-    color: colors.outline,
-    fontSize: 10,
-    fontWeight: fontWeights.semibold,
-  },
-  legendDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 4,
-  },
-  habitRow: {
-    minHeight: 78,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-  },
-  habitBody: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  habitTitle: {
-    color: colors.onSurface,
-    fontSize: fontSizes.body,
-    fontWeight: fontWeights.bold,
-  },
-  habitSubtitle: {
-    color: colors.onSurfaceVariant,
-    fontSize: fontSizes.label,
-    fontWeight: fontWeights.semibold,
-  },
-  miniRing: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniRingText: {
-    position: 'absolute',
-    fontSize: 10,
-    fontWeight: fontWeights.bold,
-    fontVariant: ['tabular-nums'],
-  },
-  focusCard: {
-    minHeight: 330,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.section,
-  },
-  ringBackdropOuter: {
-    position: 'absolute',
-    width: 198,
-    height: 198,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  ringBackdropMiddle: {
-    position: 'absolute',
-    width: 132,
-    height: 132,
-    borderRadius: 66,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  focusRingWrap: {
-    width: 216,
-    height: 216,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  focusValue: {
-    position: 'absolute',
-    top: 142,
-    color: colors.onSurface,
-    fontSize: 22,
-    fontWeight: fontWeights.extrabold,
-    fontVariant: ['tabular-nums'],
-  },
-  focusLabel: {
-    position: 'absolute',
-    top: 171,
-    color: colors.onSurfaceVariant,
-    fontSize: fontSizes.label,
-    fontWeight: fontWeights.semibold,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    gap: spacing.xl,
-    marginTop: spacing.lg,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  legendDotLarge: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  legendLabel: {
-    color: colors.onSurfaceVariant,
-    fontSize: fontSizes.label,
-    fontWeight: fontWeights.semibold,
-  },
-  peakCard: {
-    minHeight: 88,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginTop: spacing.md,
-  },
-  peakIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceContainerHighest,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
-  },
-  peakBody: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  peakTitle: {
-    color: colors.onSurface,
-    fontSize: fontSizes.body,
-    fontWeight: fontWeights.bold,
-  },
-  peakTime: {
-    color: colors.primary,
-    fontSize: 18,
-    fontWeight: fontWeights.extrabold,
-    fontVariant: ['tabular-nums'],
-  },
-  peakScore: {
-    alignItems: 'flex-end',
-    gap: spacing.xs,
-  },
-  peakPercent: {
-    color: colors.tertiary,
-    fontSize: 20,
-    fontWeight: fontWeights.extrabold,
-    fontVariant: ['tabular-nums'],
   },
   bottomSpace: {
     height: 110,
