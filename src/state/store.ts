@@ -9,6 +9,9 @@ import statisticsReducer from '../features/statistics/statisticsSlice';
 import remindersReducer from '../features/reminders/remindersSlice';
 import adminReducer from '../features/admin/adminSlice';
 import templatesReducer from '../features/templates/templatesSlice';
+import dashboardReducer from '../features/dashboard/dashboardSlice';
+import streaksReducer from '../features/streaks/streaksSlice';
+import categoriesReducer from '../features/categories/categoriesSlice';
 
 export const store = configureStore({
   reducer: {
@@ -20,6 +23,9 @@ export const store = configureStore({
     reminders: remindersReducer,
     admin: adminReducer,
     templates: templatesReducer,
+    dashboard: dashboardReducer,
+    streaks: streaksReducer,
+    categories: categoriesReducer,
   },
 });
 

@@ -2,7 +2,7 @@
 // Tích hợp check-in: mỗi HabitListItem có nút check-in, trạng thái log hôm nay
 // hiển thị trực tiếp trên card. Tap vào CheckIn badge → mở CheckInModal.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from 'react-native-svg';
@@ -34,6 +34,11 @@ import {
 } from '../../features/habitLogs/habitLogsSelectors';                                   // <-- NEW
 import type { HabitLog } from '../../types/habitLog';                                  // <-- NEW
 import { isAdminRole } from '../../utils/admin';
+import { fetchDashboardToday } from '../../features/dashboard/dashboardSlice';
+import {
+  selectDashboardToday,
+  selectDashboardTodayStatus,
+} from '../../features/dashboard/dashboardSelector';
 
 type DashboardNavigationProp = NativeStackNavigationProp<MainStackParamList, 'Dashboard'>;
 
@@ -135,6 +140,8 @@ export default function DashboardScreen() {
   const statusUpdateId = useAppSelector(selectHabitsStatusUpdateId);
   const todayLogs = useAppSelector(selectTodayLogs);                       // <-- NEW
   const logsFetchStatus = useAppSelector(selectHabitLogsFetchStatus);     // <-- NEW
+  const dashboardToday = useAppSelector(selectDashboardToday);
+  const dashboardTodayStatus = useAppSelector(selectDashboardTodayStatus);
 
   // Modal state
   const [reminderHabit, setReminderHabit] = useState<{ id: string; name: string } | null>(null);
@@ -148,6 +155,12 @@ export default function DashboardScreen() {
     if (accessToken && habitsStatus === 'idle') dispatch(fetchHabits({ accessToken }));
   }, [accessToken, dispatch, habitsStatus]);
 
+  useEffect(() => {
+    if (accessToken && dashboardTodayStatus === 'idle') {
+      dispatch(fetchDashboardToday());
+    }
+  }, [accessToken, dashboardTodayStatus, dispatch]);
+
   // Fetch today's logs once after habits load
   useEffect(() => {
     if (accessToken && habitsStatus === 'succeeded' && logsFetchStatus === 'idle') {
@@ -160,12 +173,34 @@ export default function DashboardScreen() {
   const isAdmin = isAdminRole(user?.role);
 
   const activeHabits = habits.filter((h) => h.status === 'active');
-  const completedToday = activeHabits.filter((h) => todayLogs[h.id]?.status === 'completed').length;
+  const dashboardLogMap = useMemo(() => {
+    const map: Record<string, HabitLog> = {};
+    for (const item of dashboardToday?.habits ?? []) {
+      map[item.habit.id] = {
+        ...item.log,
+        habitId: item.habit.id,
+        userId: user?.id,
+      };
+    }
+    return map;
+  }, [dashboardToday?.habits, user?.id]);
+  const scheduledIds = useMemo(
+    () => new Set((dashboardToday?.habits ?? []).map((item) => item.habit.id)),
+    [dashboardToday?.habits],
+  );
+  const todayScheduledHabits = scheduledIds.size
+    ? activeHabits.filter((habit) => scheduledIds.has(habit.id))
+    : activeHabits;
+  const completedToday = todayScheduledHabits.filter((h) => (
+    todayLogs[h.id]?.status ?? dashboardLogMap[h.id]?.status
+  ) === 'completed').length;
+  const focusTotal = dashboardToday?.summary.total ?? todayScheduledHabits.length;
   const bestStreak = habits.reduce((max, h) => Math.max(max, getCurrentStreak(h)), 0);
-  const progressToday = activeHabits.length > 0 ? completedToday / activeHabits.length : 0;
+  const progressToday = focusTotal > 0 ? completedToday / focusTotal : 0;
 
   const handleCyclePress = (habit: Habit) => {
-    dispatch(changeHabitStatus({ habitId: habit.id, status: STATUS_CYCLE[habit.status] }));
+    dispatch(changeHabitStatus({ habitId: habit.id, status: STATUS_CYCLE[habit.status] }))
+      .then(() => dispatch(fetchDashboardToday()));
   };
 
   // ── Loading ────────────────────────────────────────────────────
@@ -264,9 +299,9 @@ export default function DashboardScreen() {
           <View>
             <Text style={styles.focusTitle}>Today's Focus</Text>
             <Text style={styles.mutedText}>
-              {completedToday === activeHabits.length && activeHabits.length > 0
+              {completedToday === focusTotal && focusTotal > 0
                 ? 'All done! 🎉'
-                : `${completedToday} of ${activeHabits.length} habits done`}
+                : `${completedToday} of ${focusTotal} habits done`}
             </Text>
           </View>
           <ProgressRing progress={progressToday} percent={Math.round(progressToday * 100)} />
@@ -276,7 +311,7 @@ export default function DashboardScreen() {
             <Text style={styles.pillText}>{habits.length} Habits</Text>
           </View>
           <View style={styles.pill}>
-            <Text style={styles.pillText}>{activeHabits.length} Active</Text>
+            <Text style={styles.pillText}>{focusTotal} Today</Text>
           </View>
           <View style={[styles.pill, styles.successPill]}>
             <Text style={[styles.pillText, styles.successText]}>Best streak {bestStreak}d</Text>
@@ -310,7 +345,7 @@ export default function DashboardScreen() {
           <HabitListItem
             key={habit.id}
             habit={habit}
-            todayLog={todayLogs[habit.id] ?? null}
+            todayLog={todayLogs[habit.id] ?? dashboardLogMap[habit.id] ?? null}
             isUpdatingStatus={statusUpdateId === habit.id}
             onReminderPress={() => setReminderHabit({ id: habit.id, name: habit.name })}
             onStatusPress={() => handleCyclePress(habit)}
@@ -363,7 +398,10 @@ export default function DashboardScreen() {
           goalType={checkInHabit.goalType}
           goalValue={checkInHabit.goalValue}
           goalUnit={checkInHabit.goalUnit}
-          onClose={() => setCheckInHabit(null)}
+          onClose={() => {
+            setCheckInHabit(null);
+            dispatch(fetchDashboardToday());
+          }}
         />
       )}
     </Screen>

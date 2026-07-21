@@ -31,3 +31,19 @@ export const selectAccessToken = (
 export const selectProfileStatus = (
   state: RootState
 ) => state.auth.profileStatus;
+
+export const selectUpdateProfileStatus = (
+  state: RootState
+) => state.auth.updateProfileStatus;
+
+export const selectChangePasswordStatus = (
+  state: RootState
+) => state.auth.changePasswordStatus;
+
+export const selectAuthSettingsError = (
+  state: RootState
+) => state.auth.settingsError;
+
+export const selectAuthSettingsMessage = (
+  state: RootState
+) => state.auth.settingsMessage;

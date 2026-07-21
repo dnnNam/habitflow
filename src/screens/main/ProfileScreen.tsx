@@ -18,6 +18,9 @@ import { resetReminders } from '../../features/reminders/remindersSlice';
 import { resetStatistics } from '../../features/statistics/statisticsSlice';
 import { resetAdmin } from '../../features/admin/adminSlice';
 import { resetTemplates } from '../../features/templates/templatesSlice';
+import { resetDashboard } from '../../features/dashboard/dashboardSlice';
+import { resetStreaks } from '../../features/streaks/streaksSlice';
+import { resetCategories } from '../../features/categories/categoriesSlice';
 import { selectAccessToken, selectCurrentUser, selectProfileStatus } from '../../features/auth/authSelector';
 import type { MainStackParamList } from '../../navigation/MainNavigator';
 import { colors, fontSizes, fontWeights, gradients, radius, spacing } from '../../theme';
@@ -63,6 +66,9 @@ export default function ProfileScreen() {
     dispatch(resetStatistics());
     dispatch(resetAdmin());
     dispatch(resetTemplates());
+    dispatch(resetDashboard());
+    dispatch(resetStreaks());
+    dispatch(resetCategories());
   };
 
   const menuItems: ProfileMenuItem[] = [
@@ -80,8 +86,9 @@ export default function ProfileScreen() {
         icon: 'auto-awesome' as keyof typeof MaterialIcons.glyphMap,
         onPress: () => navigation.navigate('Templates'),
       }]),
-    { label: 'Edit Profile', icon: 'edit' },
-    { label: 'App Settings', icon: 'tune' },
+    { label: 'Edit Profile', icon: 'edit', onPress: () => navigation.navigate('AccountSettings') },
+    { label: 'Categories', icon: 'category', onPress: () => navigation.navigate('CategoriesManager') },
+    { label: 'App Settings', icon: 'tune', onPress: () => navigation.navigate('AccountSettings') },
     { label: 'Privacy', icon: 'shield' },
     { label: 'Help & Support', icon: 'help-outline' },
   ];
@@ -121,7 +128,7 @@ export default function ProfileScreen() {
           </View>
         </View>
         <Text style={styles.name}>{displayName}</Text>
-        <Text style={styles.subtitle}>{user?.timeZone ?? 'Consistent Climber'}</Text>
+        <Text style={styles.subtitle}>{user?.timezone ?? user?.timeZone ?? 'Consistent Climber'}</Text>
         <Text style={styles.email}>{user?.email ?? 'Loading profile...'}</Text>
       </View>
 
