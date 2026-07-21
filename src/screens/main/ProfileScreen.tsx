@@ -16,9 +16,11 @@ import { resetHabits } from '../../features/habits/habitsSlice';
 import { resetHabitLogs } from '../../features/habitLogs/habitLogsSlice';
 import { resetReminders } from '../../features/reminders/remindersSlice';
 import { resetStatistics } from '../../features/statistics/statisticsSlice';
+import { resetAdmin } from '../../features/admin/adminSlice';
 import { selectAccessToken, selectCurrentUser, selectProfileStatus } from '../../features/auth/authSelector';
 import type { MainStackParamList } from '../../navigation/MainNavigator';
 import { colors, fontSizes, fontWeights, gradients, radius, spacing } from '../../theme';
+import { isAdminRole } from '../../utils/admin';
 
 type ProfileNavigationProp = NativeStackNavigationProp<MainStackParamList, 'Profile'>;
 
@@ -29,12 +31,11 @@ const stats = [
   { label: 'Habits Mastered', value: '12', icon: 'workspace-premium', color: colors.primaryContainer },
 ] as const;
 
-const menuItems = [
-  { label: 'Edit Profile', icon: 'edit' },
-  { label: 'App Settings', icon: 'tune' },
-  { label: 'Privacy', icon: 'shield' },
-  { label: 'Help & Support', icon: 'help-outline' },
-] as const;
+type ProfileMenuItem = {
+  label: string;
+  icon: keyof typeof MaterialIcons.glyphMap;
+  onPress?: () => void;
+};
 
 export default function ProfileScreen() {
   const dispatch = useAppDispatch();
@@ -44,6 +45,7 @@ export default function ProfileScreen() {
   const profileStatus = useAppSelector(selectProfileStatus);
   const displayName = user?.fullName ?? user?.name ?? 'HabitFlow user';
   const initials = getInitials(displayName);
+  const isAdmin = isAdminRole(user?.role);
 
   useEffect(() => {
     if (accessToken && profileStatus === 'idle') {
@@ -58,7 +60,22 @@ export default function ProfileScreen() {
     dispatch(resetHabitLogs());
     dispatch(resetReminders());
     dispatch(resetStatistics());
+    dispatch(resetAdmin());
   };
+
+  const menuItems: ProfileMenuItem[] = [
+    ...(isAdmin
+      ? [{
+        label: 'Admin Console',
+        icon: 'admin-panel-settings' as keyof typeof MaterialIcons.glyphMap,
+        onPress: () => navigation.navigate('AdminUsers'),
+      }]
+      : []),
+    { label: 'Edit Profile', icon: 'edit' },
+    { label: 'App Settings', icon: 'tune' },
+    { label: 'Privacy', icon: 'shield' },
+    { label: 'Help & Support', icon: 'help-outline' },
+  ];
 
   return (
     <Screen
@@ -118,7 +135,7 @@ export default function ProfileScreen() {
 
       <View style={styles.menuList}>
         {menuItems.map((item) => (
-          <TouchableOpacity activeOpacity={0.78} key={item.label}>
+          <TouchableOpacity activeOpacity={0.78} key={item.label} onPress={item.onPress}>
             <GlassCard style={styles.menuItem}>
               <View style={styles.menuLeft}>
                 <MaterialIcons name={item.icon} size={20} color={colors.primary} />
