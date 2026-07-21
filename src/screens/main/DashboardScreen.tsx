@@ -33,6 +33,7 @@ import {
   selectHabitLogsFetchStatus,
 } from '../../features/habitLogs/habitLogsSelectors';                                   // <-- NEW
 import type { HabitLog } from '../../types/habitLog';                                  // <-- NEW
+import { isAdminRole } from '../../utils/admin';
 
 type DashboardNavigationProp = NativeStackNavigationProp<MainStackParamList, 'Dashboard'>;
 
@@ -156,6 +157,7 @@ export default function DashboardScreen() {
 
   const displayName = user?.fullName ?? user?.name ?? 'HabitFlow user';
   const initials = getInitials(displayName);
+  const isAdmin = isAdminRole(user?.role);
 
   const activeHabits = habits.filter((h) => h.status === 'active');
   const completedToday = activeHabits.filter((h) => todayLogs[h.id]?.status === 'completed').length;
@@ -241,8 +243,16 @@ export default function DashboardScreen() {
           <Text style={styles.avatarText}>{initials}</Text>
         </TouchableOpacity>
         <Text style={styles.brand}>HabitFlow</Text>
-        <TouchableOpacity activeOpacity={0.75} style={styles.iconButton}>
-          <MaterialIcons name="settings" size={21} color={colors.primary} />
+        <TouchableOpacity
+          activeOpacity={0.75}
+          style={styles.iconButton}
+          onPress={() => navigation.navigate(isAdmin ? 'AdminUsers' : 'Profile')}
+        >
+          <MaterialIcons
+            name={isAdmin ? 'admin-panel-settings' : 'settings'}
+            size={21}
+            color={colors.primary}
+          />
         </TouchableOpacity>
       </View>
 
