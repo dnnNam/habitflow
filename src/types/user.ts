@@ -3,6 +3,7 @@ export interface User {
   fullName: string;
   name?: string;
   email: string;
+  timezone?: string;
   timeZone?: string;
   role?: string;
   isActive?: boolean;

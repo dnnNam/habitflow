@@ -22,6 +22,12 @@ import {
 import { colors, fontSizes, fontWeights, radius, spacing } from '../../theme';
 import type { MainStackParamList } from '../../navigation/MainNavigator';
 import type { DailyStatistic } from '../../types/statistics';
+import { fetchStreaks } from '../../features/streaks/streaksSlice';
+import {
+  selectStreaks,
+  selectStreaksListStatus,
+} from '../../features/streaks/streaksSelector';
+import type { Streak } from '../../types/streak';
 
 type StatisticsNavigationProp = NativeStackNavigationProp<MainStackParamList, 'Statistics'>;
 type StatsTab = 'Overview' | 'Insights' | 'Heatmap' | 'Focus';
@@ -70,6 +76,8 @@ export default function StatisticsScreen() {
   const overviewStatus = useAppSelector(selectStatisticsOverviewStatus);
   const periodStatus = useAppSelector(selectStatisticsPeriodStatus);
   const error = useAppSelector(selectStatisticsError);
+  const streaks = useAppSelector(selectStreaks);
+  const streaksStatus = useAppSelector(selectStreaksListStatus);
   const [activeTab, setActiveTab] = useState<StatsTab>('Overview');
 
   const isLoading = overviewStatus === 'loading' || periodStatus === 'loading';
@@ -79,12 +87,15 @@ export default function StatisticsScreen() {
   useEffect(() => {
     dispatch(fetchStatisticsOverview({ period: 'month' }));
     dispatch(fetchPeriodStatistics(range));
+    dispatch(fetchStreaks());
   }, [dispatch, range]);
 
   const weekData = overview?.week ?? period?.days?.slice(-7) ?? [];
   const completionRate = period?.completionRate ?? overview?.overallEfficiency;
   const completed = overview?.totalCompletions ?? period?.completedCount ?? 0;
-  const bestStreak = overview?.bestStreak ?? overview?.topStreak ?? 0;
+  const topStreaks = streaks.slice(0, 3);
+  const bestStreakFromApi = streaks.reduce((max, streak) => Math.max(max, streak.longestStreak, streak.currentStreak), 0);
+  const bestStreak = bestStreakFromApi || overview?.bestStreak || overview?.topStreak || 0;
   const currentStreak = overview?.currentStreak ?? 0;
   const focusHours = Math.max(1.5, Math.round((completed / 3) * 10) / 10);
 
@@ -165,6 +176,8 @@ export default function StatisticsScreen() {
               currentStreak={currentStreak}
               completed={completed}
               focusHours={focusHours}
+              streaks={topStreaks}
+              streaksLoading={streaksStatus === 'loading'}
             />
           ) : null}
           {activeTab === 'Insights' ? (
@@ -196,6 +209,8 @@ function OverviewTab({
   currentStreak,
   completed,
   focusHours,
+  streaks,
+  streaksLoading,
 }: {
   completionRate?: number;
   weekData: DailyStatistic[];
@@ -203,6 +218,8 @@ function OverviewTab({
   currentStreak: number;
   completed: number;
   focusHours: number;
+  streaks: Streak[];
+  streaksLoading: boolean;
 }) {
   return (
     <>
@@ -253,6 +270,31 @@ function OverviewTab({
           color={colors.secondary}
         />
       </View>
+
+      <GlassCard style={styles.streakCard}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.sectionLabel}>Streaks</Text>
+          {streaksLoading ? <ActivityIndicator size="small" color={colors.primary} /> : null}
+        </View>
+        {streaks.length > 0 ? (
+          <View style={styles.streakList}>
+            {streaks.map((streak) => (
+              <View key={streak.id} style={styles.streakRow}>
+                <View style={styles.streakIcon}>
+                  <MaterialIcons name="local-fire-department" size={18} color={colors.tertiary} />
+                </View>
+                <View style={styles.streakBody}>
+                  <Text style={styles.streakName} numberOfLines={1}>{streak.habit?.name ?? 'Habit'}</Text>
+                  <Text style={styles.streakMeta}>Best {streak.longestStreak}d</Text>
+                </View>
+                <Text style={styles.streakValue}>{streak.currentStreak}d</Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text style={styles.streakEmpty}>Complete habits to build streaks.</Text>
+        )}
+      </GlassCard>
 
       <GlassCard style={styles.totalCard}>
         <View>
@@ -825,6 +867,52 @@ const styles = StyleSheet.create({
     color: colors.onSurfaceVariant,
     fontSize: fontSizes.label,
     fontWeight: fontWeights.semibold,
+  },
+  streakCard: {
+    gap: spacing.md,
+    marginBottom: spacing.section,
+  },
+  streakList: {
+    gap: spacing.md,
+  },
+  streakRow: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  streakIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(78,222,163,0.12)',
+  },
+  streakBody: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  streakName: {
+    color: colors.onSurface,
+    fontSize: fontSizes.label,
+    fontWeight: fontWeights.bold,
+  },
+  streakMeta: {
+    color: colors.onSurfaceVariant,
+    fontSize: 11,
+    fontWeight: fontWeights.semibold,
+  },
+  streakValue: {
+    color: colors.tertiary,
+    fontSize: fontSizes.body,
+    fontWeight: fontWeights.extrabold,
+    fontVariant: ['tabular-nums'],
+  },
+  streakEmpty: {
+    color: colors.onSurfaceVariant,
+    fontSize: fontSizes.label,
+    lineHeight: 19,
   },
   totalCard: {
     minHeight: 86,
