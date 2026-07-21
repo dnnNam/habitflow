@@ -3,7 +3,6 @@ import type {
   HabitStatistics,
   PeriodStatistics,
   StatisticsOverview,
-  StatisticsPeriod,
 } from '../types/statistics';
 
 export interface StatisticsOverviewResponse {
@@ -29,18 +28,12 @@ export interface StatisticsPeriodParams {
   to: string;
 }
 
-export interface StatisticsOverviewParams {
-  period?: StatisticsPeriod;
-}
-
 export function getStatisticsOverview(
   accessToken: string,
   tokenType = 'Bearer',
-  params?: StatisticsOverviewParams,
 ) {
   return apiGet<StatisticsOverviewResponse>(API_ENDPOINTS.statistics.overview, {
     headers: createBearerAuthHeader(accessToken, tokenType),
-    params,
   });
 }
 
