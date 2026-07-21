@@ -228,6 +228,7 @@ export default function DashboardScreen() {
           <BottomNavBar
             activeTab="Today"
             onStatsPress={() => navigation.navigate('Statistics')}
+            onExplorePress={() => navigation.navigate('Templates')}
             onProfilePress={() => { dispatch(fetchProfile()); navigation.navigate('Profile'); }}
           />
         </>
@@ -282,6 +283,21 @@ export default function DashboardScreen() {
           </View>
         </View>
       </GlassCard>
+
+      {!isAdmin ? (
+        <TouchableOpacity activeOpacity={0.84} onPress={() => navigation.navigate('Templates')}>
+          <GlassCard style={styles.templatePromptCard}>
+            <View style={styles.templatePromptIcon}>
+              <MaterialIcons name="auto-awesome" size={22} color={colors.primary} />
+            </View>
+            <View style={styles.templatePromptBody}>
+              <Text style={styles.templatePromptTitle}>Explore celebrity habit templates</Text>
+              <Text style={styles.templatePromptText}>Import ready-made routines into your habit list.</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={24} color={colors.onSurfaceVariant} />
+          </GlassCard>
+        </TouchableOpacity>
+      ) : null}
 
       {/* Habit list */}
       <View style={styles.sectionHeader}>
@@ -553,6 +569,39 @@ const styles = StyleSheet.create({
   successPill: { backgroundColor: 'rgba(78,222,163,0.12)' },
   pillText: { color: colors.primary, fontSize: fontSizes.label, fontWeight: fontWeights.bold },
   successText: { color: colors.tertiary },
+
+  templatePromptCard: {
+    minHeight: 76,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginBottom: spacing.section,
+    backgroundColor: 'rgba(45,52,73,0.72)',
+  },
+  templatePromptIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(208,188,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(208,188,255,0.24)',
+  },
+  templatePromptBody: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  templatePromptTitle: {
+    color: colors.onSurface,
+    fontSize: fontSizes.body,
+    fontWeight: fontWeights.bold,
+  },
+  templatePromptText: {
+    color: colors.onSurfaceVariant,
+    fontSize: fontSizes.label,
+    lineHeight: 18,
+  },
 
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.lg },
   sectionLabel: { color: colors.onSurfaceVariant, fontSize: fontSizes.label, fontWeight: fontWeights.bold, letterSpacing: 1, textTransform: 'uppercase' },

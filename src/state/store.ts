@@ -8,6 +8,7 @@ import habitLogsReducer from '../features/habitLogs/habitLogsSlice';
 import statisticsReducer from '../features/statistics/statisticsSlice';
 import remindersReducer from '../features/reminders/remindersSlice';
 import adminReducer from '../features/admin/adminSlice';
+import templatesReducer from '../features/templates/templatesSlice';
 
 export const store = configureStore({
   reducer: {
@@ -18,6 +19,7 @@ export const store = configureStore({
     statistics: statisticsReducer,
     reminders: remindersReducer,
     admin: adminReducer,
+    templates: templatesReducer,
   },
 });
 
